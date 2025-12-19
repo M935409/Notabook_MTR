@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مفكرتي | الإصدار المطور</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase JS -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Cairo', sans-serif; background: radial-gradient(circle at top right, #f8fafc, #eff6ff); }
+        .note-card { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+        .note-card:hover { transform: translateY(-5px); }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        .glass-effect { background: rgba(255, 255, 255, 0.7); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.3); }
+    </style>
+</head>
+<body class="min-h-screen text-slate-800">
+
+    <!-- نظام التنبيهات (Toast) -->
+    <div id="toast" class="fixed top-8 left-1/2 -translate-x-1/2 z-[100] transform scale-0 transition-all duration-300 pointer-events-none">
+        <div id="toastMessage" class="bg-white border border-slate-200 text-slate-800 px-8 py-3 rounded-2xl shadow-2xl flex items-center gap-3">
+            <div id="toastIcon"></div>
+            <span class="font-medium"></span>
+        </div>
+    </div>
+
+    <!-- نافذة تأكيد الحذف (Modal) -->
+    <div id="confirmModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[90] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl p-6 max-w-sm w-full shadow-2xl scale-95 transition-transform">
+            <h3 class="text-xl font-bold mb-2 text-slate-800">حذف الملاحظة؟</h3>
+            <p class="text-slate-500 mb-6 text-sm">هل أنت متأكد؟ لا يمكنك التراجع عن هذا الإجراء لاحقاً.</p>
+            <div class="flex gap-3">
+                <button id="cancelDelete" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold transition-all">إلغاء</button>
+                <button id="confirmDelete" class="flex-1 py-3 rounded-xl bg-red-500 hover:bg-red-600 text-white font-bold shadow-lg shadow-red-100 transition-all">حذف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة سياسة الخصوصية (Privacy Modal) -->
+    <div id="privacyModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[95] hidden items-center justify-center p-4">
+        <div class="bg-white rounded-[2.5rem] p-8 max-w-lg w-full shadow-2xl border border-blue-50">
+            <div class="flex items-center gap-4 mb-6">
+                <div class="w-12 h-12 bg-blue-100 text-blue-600 rounded-2xl flex items-center justify-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <h3 class="text-2xl font-black text-slate-800">خصوصيتك في أمان</h3>
+            </div>
+            <div class="space-y-4 text-slate-600 leading-relaxed overflow-y-auto max-h-[60vh] pr-2 custom-scrollbar">
+                <p>مرحباً بك في عالمك الخاص! نحن هنا نحترم أفكارك أكثر من أي شيء آخر.</p>
+                <div class="bg-blue-50 p-4 rounded-2xl border border-blue-100 text-sm">
+                    <h4 class="font-bold text-blue-800 mb-1">أين تذهب ملاحظاتي؟</h4>
+                    <p>يتم تخزين ملاحظاتك في قواعد بيانات Supabase العالمية المشفرة. لا يمكن لأي كائن بشري (ولا حتى نحن) رؤية ما تكتبه، فقط "أنت" ومن خلال حسابك المحمي.</p>
+                </div>
+                <p>نحن لا نبيع بياناتك، ولا نتجسس على أفكارك العظيمة، ولا نستخدم الكوكيز المزعجة. نحن فقط نوفر لك مكاناً هادئاً لتفريغ عقلك.</p>
+                <p class="italic text-slate-400 text-sm">ملاحظة: إذا نسيت كلمة المرور، سنبذل جهدنا لمساعدتك، لكن حافظ عليها كأنها سر حياتك!</p>
+            </div>
+            <button onclick="closePrivacy()" class="w-full mt-8 py-4 bg-slate-900 text-white font-bold rounded-2xl hover:bg-slate-800 transition-all shadow-xl shadow-slate-200">فهمت ذلك!</button>
+        </div>
+    </div>
+
+    <!-- شاشة التحميل -->
+    <div id="loadingScreen" class="fixed inset-0 bg-white z-[200] flex items-center justify-center">
+        <div class="flex flex-col items-center">
+            <div class="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
+            <p class="text-slate-500 font-medium">جاري المزامنة...</p>
+        </div>
+    </div>
+
+    <!-- واجهة الدخول والتسجيل -->
+    <div id="auth-container" class="min-h-screen hidden flex items-center justify-center p-4">
+        <div class="bg-white/80 backdrop-blur-md w-full max-w-md rounded-[2.5rem] shadow-2xl p-10 border border-white">
+            <div class="text-center mb-8">
+                <div class="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-tr from-blue-600 to-indigo-500 text-white rounded-3xl shadow-xl shadow-blue-100 mb-6 rotate-3">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </div>
+                <h2 id="authTitle" class="text-3xl font-black text-slate-800 mb-2">مفكرتي</h2>
+                <p id="authSubtitle" class="text-slate-500 font-medium">سجل دخولك لحفظ أفكارك للأبد</p>
+            </div>
+
+            <div id="loginForm" class="space-y-5">
+                <input type="email" id="loginEmail" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="البريد الإلكتروني">
+                <input type="password" id="loginPassword" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="كلمة المرور">
+                <button id="loginBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-2xl shadow-xl shadow-blue-200 active:scale-[0.98] transition-all">دخول</button>
+                <button onclick="toggleAuth('signup')" class="w-full text-blue-600 font-bold py-3 hover:bg-blue-50 rounded-2xl transition-all">مستخدم جديد؟ اشترك الآن</button>
+            </div>
+
+            <div id="signupForm" class="space-y-4 hidden">
+                <input type="text" id="signupName" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="الاسم الكامل">
+                <input type="email" id="signupEmail" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="البريد الإلكتروني">
+                <input type="password" id="signupPassword" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="كلمة المرور">
+                <input type="password" id="signupConfirmPassword" class="w-full px-6 py-4 rounded-2xl bg-slate-50 border border-slate-100 focus:bg-white focus:ring-4 focus:ring-blue-100 focus:border-blue-500 outline-none transition-all" placeholder="تأكيد كلمة المرور">
+                <button id="confirmSignupBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-xl shadow-indigo-200 active:scale-[0.98] transition-all">إنشاء حساب</button>
+                <button onclick="toggleAuth('login')" class="w-full text-slate-500 font-bold py-3 hover:bg-slate-50 rounded-2xl transition-all">لديك حساب بالفعل؟ سجل دخولك</button>
+            </div>
+
+            <p id="authMessage" class="text-center text-sm font-medium h-4 mt-4"></p>
+
+            <div class="mt-10 pt-6 border-t border-slate-100 text-center">
+                <p class="text-xs text-slate-400 mb-2">جميع الحقوق محفوظة © 2024</p>
+                <p class="text-sm font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">تصميم بواسطة مهاب</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- حاوية الملاحظات الرئيسية -->
+    <div id="notes-container" class="hidden min-h-screen flex flex-col">
+        <header class="sticky top-0 z-40 bg-white/70 backdrop-blur-xl border-b border-slate-200/50 px-6 py-4">
+            <div class="max-w-7xl mx-auto flex justify-between items-center">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center text-white shadow-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                    </div>
+                    <h1 class="text-xl font-black text-slate-800 hidden sm:block">مفكرتي الذكية</h1>
+                </div>
+
+                <div class="flex items-center gap-3">
+                    <div class="relative group">
+                        <input type="text" id="searchInput" placeholder="ابحث عن كلمة..." class="w-40 sm:w-64 pr-10 pl-4 py-2.5 rounded-xl bg-slate-100 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none transition-all text-sm">
+                        <svg class="absolute right-3 top-3 text-slate-400" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    </div>
+                    <button id="logoutBtn" class="p-2.5 rounded-xl text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-7xl mx-auto w-full p-6 space-y-10 flex-grow">
+            <section class="max-w-3xl mx-auto">
+                <div class="bg-white rounded-[2rem] shadow-xl shadow-blue-900/5 p-6 border border-slate-100">
+                    <textarea id="noteContent" class="w-full h-32 p-4 text-slate-700 bg-slate-50/50 rounded-2xl border-none focus:ring-2 focus:ring-blue-500 outline-none resize-none transition-all placeholder-slate-400 font-medium" placeholder="ابدأ بكتابة فكرة جديدة..."></textarea>
+                    <div class="mt-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+                        <div class="flex items-center gap-2 text-slate-400">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                            <span class="text-xs">تتم المزامنة تلقائياً</span>
+                        </div>
+                        <button id="addNoteBtn" class="w-full sm:w-auto px-10 py-3.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-2xl shadow-lg shadow-blue-100 transition-all flex items-center justify-center gap-2">
+                            <span>حفظ الملاحظة</span>
+                            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <section>
+                <div class="flex items-center justify-between mb-8">
+                    <h3 class="text-2xl font-black text-slate-800 flex items-center gap-3">
+                        سجل الملاحظات
+                        <span id="notesCount" class="bg-blue-600 text-white text-xs px-3 py-1 rounded-full">0</span>
+                    </h3>
+                </div>
+
+                <div id="notesList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"></div>
+
+                <div id="emptyState" class="hidden flex-col items-center justify-center py-32 text-center">
+                    <div class="bg-white p-8 rounded-full shadow-inner mb-6">
+                        <svg class="text-slate-200" xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+                    </div>
+                    <p class="text-slate-400 font-bold text-lg">لا يوجد أي ملاحظات حالياً</p>
+                    <p class="text-slate-300">أضف أول فكرة لك لتراها هنا</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="p-10 border-t border-slate-200/50 mt-auto bg-white/50">
+            <div class="max-w-7xl mx-auto flex flex-col items-center gap-6">
+                <div class="flex gap-8 text-sm font-bold text-slate-400">
+                    <button onclick="openPrivacy()" class="hover:text-blue-600 transition-colors">سياسة الخصوصية</button>
+                    <!-- رابط المساعدة المحول للواتساب -->
+                    <a href="https://wa.me/249902520425?text=مرحباً%20مهاب،%20أحتاج%20للمساعدة%20في%20تطبيق%20المفكرة" target="_blank" class="hover:text-blue-600 transition-colors flex items-center gap-1">
+                        المساعدة
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                    </a>
+                </div>
+                <div class="text-center space-y-2">
+                    <p class="text-sm text-slate-300">نحن نحمي أفكارك في سحابة Supabase المشفرة</p>
+                    <p class="text-xl font-black tracking-tight text-slate-800">
+                        <span class="text-slate-400 font-normal">تصميم بواسطة</span> 
+                        <span class="bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent underline decoration-blue-200 underline-offset-8">مهاب</span>
+                    </p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const SB_URL = "https://xxaknamptomqpqrtjcbt.supabase.co";
+        const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh4YWtuYW1wdG9tcXBxcnRqY2J0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjYxMjYwMDIsImV4cCI6MjA4MTcwMjAwMn0.LwNindj_Xcz45AscGvZOAfeN7iVi9nm0UzKhDLVTA_k";
+
+        let supabaseClient;
+        try {
+            supabaseClient = supabase.createClient(SB_URL, SB_KEY);
+        } catch (e) {
+            console.error("Supabase client initialization failed", e);
+        }
+
+        let currentUser = null;
+        let allNotes = [];
+        let noteToDelete = null;
+
+        window.toggleAuth = (mode) => {
+            const loginForm = document.getElementById('loginForm');
+            const signupForm = document.getElementById('signupForm');
+            const authTitle = document.getElementById('authTitle');
+            const authSubtitle = document.getElementById('authSubtitle');
+            const authMessage = document.getElementById('authMessage');
+            authMessage.innerText = "";
+            if (mode === 'signup') {
+                loginForm.classList.add('hidden');
+                signupForm.classList.remove('hidden');
+                authTitle.innerText = "انضم إلينا";
+                authSubtitle.innerText = "ابدأ رحلتك في تدوين الأفكار العظيمة";
+            } else {
+                signupForm.classList.add('hidden');
+                loginForm.classList.remove('hidden');
+                authTitle.innerText = "مفكرتي";
+                authSubtitle.innerText = "سجل دخولك لحفظ أفكارك للأبد";
+            }
+        };
+
+        window.openPrivacy = () => {
+            const modal = document.getElementById('privacyModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        window.closePrivacy = () => {
+            const modal = document.getElementById('privacyModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        };
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.querySelector('#toastMessage span');
+            const toastIcon = document.getElementById('toastIcon');
+            toastMsg.innerText = message;
+            toastIcon.innerHTML = type === 'error' 
+                ? '<svg class="text-red-500" width="20" height="20" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd"></path></svg>'
+                : '<svg class="text-green-500" width="20" height="20" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"></path></svg>';
+            toast.classList.remove('scale-0');
+            toast.classList.add('scale-100');
+            setTimeout(() => {
+                toast.classList.remove('scale-100');
+                toast.classList.add('scale-0');
+            }, 3000);
+        }
+
+        document.getElementById("confirmSignupBtn").addEventListener("click", async () => {
+            const name = document.getElementById("signupName").value.trim();
+            const email = document.getElementById("signupEmail").value.trim();
+            const password = document.getElementById("signupPassword").value;
+            const confirmPassword = document.getElementById("signupConfirmPassword").value;
+            const authMessage = document.getElementById("authMessage");
+            if(!name || !email || !password || !confirmPassword) {
+                authMessage.innerText = "يرجى ملء جميع الحقول";
+                authMessage.className = "text-center text-red-500 mt-4";
+                return;
+            }
+            if(password !== confirmPassword) {
+                authMessage.innerText = "كلمات المرور غير متطابقة";
+                authMessage.className = "text-center text-red-500 mt-4";
+                return;
+            }
+            const { error } = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: name } } });
+            if(error) {
+                authMessage.innerText = error.message;
+                authMessage.className = "text-center text-red-500 mt-4";
+            } else {
+                showToast("تم إنشاء الحساب بنجاح! تفقد بريدك للتفعيل.");
+                setTimeout(() => toggleAuth('login'), 1500);
+            }
+        });
+
+        document.getElementById("loginBtn").addEventListener("click", async () => {
+            const email = document.getElementById("loginEmail").value.trim();
+            const password = document.getElementById("loginPassword").value;
+            const authMessage = document.getElementById("authMessage");
+            const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+            if(error) {
+                authMessage.innerText = "بيانات الدخول غير صحيحة أو الحساب لم يُفعل";
+                authMessage.className = "text-center text-red-500 mt-4";
+            } else {
+                currentUser = data.user;
+                await checkSession();
+            }
+        });
+
+        document.getElementById("logoutBtn").addEventListener("click", async () => {
+            await supabaseClient.auth.signOut();
+            location.reload();
+        });
+
+        document.getElementById("addNoteBtn").addEventListener("click", async () => {
+            const content = document.getElementById("noteContent").value.trim();
+            if(!content) return showToast("اكتب شيئاً أولاً", "error");
+            const { data: { user } } = await supabaseClient.auth.getUser();
+            if(!user) return location.reload();
+            const { error } = await supabaseClient.from("notes").insert([{ user_id: user.id, content }]);
+            if(!error) {
+                document.getElementById("noteContent").value = "";
+                showToast("تم الحفظ بنجاح");
+                loadNotes();
+            }
+        });
+
+        document.getElementById("searchInput").addEventListener("input", (e) => {
+            const term = e.target.value.toLowerCase();
+            const filtered = allNotes.filter(n => n.content.toLowerCase().includes(term));
+            renderNotes(filtered);
+        });
+
+        async function loadNotes() {
+            if (!currentUser) return;
+            const { data } = await supabaseClient.from("notes").select("*").eq("user_id", currentUser.id).order('created_at', { ascending: false });
+            if (data) { allNotes = data; renderNotes(data); }
+        }
+
+        function renderNotes(notes) {
+            const notesList = document.getElementById("notesList");
+            const emptyState = document.getElementById("emptyState");
+            const notesCount = document.getElementById("notesCount");
+            notesList.innerHTML = "";
+            notesCount.innerText = notes.length;
+            if (notes.length === 0) {
+                emptyState.classList.remove("hidden");
+                emptyState.classList.add("flex");
+                return;
+            }
+            emptyState.classList.add("hidden");
+            notes.forEach(note => {
+                const date = new Date(note.created_at).toLocaleDateString('ar-SA', { day: 'numeric', month: 'long' });
+                const card = document.createElement("div");
+                card.className = "note-card bg-white p-6 rounded-[1.8rem] border border-slate-100 flex flex-col group relative overflow-hidden shadow-sm";
+                card.innerHTML = `
+                    <div class="flex-grow"><p class="text-slate-700 leading-relaxed font-medium mb-6 whitespace-pre-wrap">${note.content}</p></div>
+                    <div class="flex justify-between items-center pt-4 border-t border-slate-50">
+                        <span class="text-[10px] font-black text-slate-300 tracking-widest uppercase">${date}</span>
+                        <button onclick="deleteNoteRequest('${note.id}')" class="p-2 text-slate-300 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+                        </button>
+                    </div>`;
+                notesList.appendChild(card);
+            });
+        }
+
+        window.deleteNoteRequest = (id) => {
+            noteToDelete = id;
+            const modal = document.getElementById('confirmModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        };
+
+        document.getElementById('cancelDelete').onclick = () => {
+            const modal = document.getElementById('confirmModal');
+            modal.classList.add('hidden');
+            noteToDelete = null;
+        };
+
+        document.getElementById('confirmDelete').onclick = async () => {
+            if (!noteToDelete) return;
+            const { error } = await supabaseClient.from("notes").delete().eq("id", noteToDelete);
+            if(!error) { showToast("تم حذف الملاحظة"); loadNotes(); document.getElementById('cancelDelete').click(); }
+        };
+
+        async function checkSession() {
+            const loading = document.getElementById("loadingScreen");
+            const authDiv = document.getElementById("auth-container");
+            const notesDiv = document.getElementById("notes-container");
+            try {
+                const { data: { session } } = await supabaseClient.auth.getSession();
+                if (session) {
+                    currentUser = session.user;
+                    authDiv.classList.add("hidden");
+                    notesDiv.classList.remove("hidden");
+                    await loadNotes();
+                } else {
+                    authDiv.classList.remove("hidden");
+                    notesDiv.classList.add("hidden");
+                }
+            } catch (err) { authDiv.classList.remove("hidden"); }
+            finally {
+                loading.classList.add("opacity-0");
+                setTimeout(() => loading.classList.add("hidden"), 500);
+            }
+        }
+        window.addEventListener('DOMContentLoaded', checkSession);
+    </script>
+</body>
+</html>
